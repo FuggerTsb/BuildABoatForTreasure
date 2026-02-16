@@ -1,0 +1,185 @@
+-- ================================
+-- 👑 BABFT AUTO FARM + AUTO REJOIN + AUTO REINJECT
+-- Upload this file to GitHub and execute via loadstring
+-- ================================
+
+print("Farm injected at:", os.date("%X"))
+
+-- ================================
+-- AUTO REINJECT SUPPORT
+-- ================================
+
+local SCRIPT_URL = "PASTE_YOUR_RAW_GITHUB_URL_HERE"
+
+local queue_on_teleport =
+    queue_on_teleport
+    or syn and syn.queue_on_teleport
+    or fluxus and fluxus.queue_on_teleport
+    or queueonteleport
+
+if queue_on_teleport and SCRIPT_URL ~= "" then
+    queue_on_teleport('loadstring(game:HttpGet("'..SCRIPT_URL..'"))()')
+    print("Reinject queued")
+else
+    warn("queue_on_teleport not supported or URL missing")
+end
+
+-- ================================
+-- AUTO REJOIN EVERY 10 MINUTES
+-- ================================
+
+task.spawn(function()
+    while true do
+        task.wait(600)
+        print("Rejoining server at:", os.date("%X"))
+
+        game:GetService("TeleportService"):Teleport(
+            game.PlaceId,
+            game:GetService("Players").LocalPlayer
+        )
+    end
+end)
+
+-- ================================
+-- CONFIG
+-- ================================
+
+local ChestStage = 3
+local TouchChest = true
+local AutoClaim = true
+
+-- ================================
+-- SERVICES
+-- ================================
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+-- Wait until player fully loads
+repeat task.wait() until LocalPlayer and LocalPlayer.Character
+
+local Data = LocalPlayer:WaitForChild("OtherData")
+local Claim = workspace:WaitForChild("ClaimRiverResultsGold")
+
+local Stages = workspace:WaitForChild("BoatStages"):WaitForChild("NormalStages")
+local Chest = Stages:WaitForChild("TheEnd"):WaitForChild("GoldenChest"):WaitForChild("Trigger")
+
+-- ================================
+-- FUNCTIONS
+-- ================================
+
+local function HasStage(Num)
+    local Value = Data:FindFirstChild("Stage"..Num)
+    return Value and Value.Value ~= "" and Value.Value
+end
+
+local function ClaimStage(Num)
+    if not AutoClaim then return end
+
+    task.spawn(function()
+        local Value = Data:FindFirstChild("Stage"..Num)
+
+        if not Value then
+            repeat
+                task.wait()
+                Value = Data:FindFirstChild("Stage"..Num)
+            until Value
+        end
+
+        Claim:FireServer()
+    end)
+end
+
+local function Farm()
+
+    local Char = LocalPlayer.Character
+    if not Char then return end
+
+    local Root = Char:WaitForChild("HumanoidRootPart")
+
+    local NewChar = false
+
+    LocalPlayer.CharacterAdded:Once(function()
+        NewChar = true
+    end)
+
+    for i = 1, 10 do
+
+        local TargetPart = Stages:WaitForChild("CaveStage"..i):WaitForChild("DarknessPart")
+
+        local Teleporting = true
+
+        task.spawn(function()
+            while Teleporting and Root.Parent do
+
+                Root.CFrame = TargetPart.CFrame
+
+                for _, BodyPart in ipairs(Char:GetChildren()) do
+                    if BodyPart:IsA("BasePart") then
+                        BodyPart.Velocity = Vector3.zero
+                        BodyPart.RotVelocity = Vector3.zero
+                    end
+                end
+
+                task.wait()
+            end
+        end)
+
+        if i == ChestStage and TouchChest then
+
+            task.spawn(function()
+
+                Chest.CFrame = Root.CFrame
+
+                task.wait()
+
+                Chest.CFrame = CFrame.new(0, 9e9, 0)
+
+                task.wait(0.2)
+
+                ClaimStage(i)
+
+            end)
+
+        elseif i ~= 10 then
+
+            ClaimStage(i)
+
+        end
+
+        if i == 10 then
+
+            if not TouchChest then
+
+                Char:BreakJoints()
+
+                task.wait(1)
+
+                Claim:FireServer()
+
+            end
+
+        else
+
+            repeat
+                task.wait()
+            until HasStage(i) or NewChar
+
+        end
+
+        Teleporting = false
+
+    end
+
+end
+
+-- ================================
+-- START FARM
+-- ================================
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(1)
+    Farm()
+end)
+
+Farm()
